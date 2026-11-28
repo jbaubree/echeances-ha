@@ -31,6 +31,15 @@ export class EcheanceRow extends LitElement {
       border-radius: var(--ha-card-border-radius, 12px);
       box-shadow: var(--ha-card-box-shadow, none);
       border: 1px solid var(--divider-color, rgba(0, 0, 0, 0.08));
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+    .row:hover {
+      background: var(--state-icon-hover-color, var(--divider-color, rgba(0, 0, 0, 0.04)));
+    }
+    .row:focus-visible {
+      outline: 2px solid var(--primary-color, #03a9f4);
+      outline-offset: 2px;
     }
     .main {
       display: flex;
@@ -82,10 +91,37 @@ export class EcheanceRow extends LitElement {
     `;
   }
 
+  private _onActivate(e: Event): void {
+    // Bubbling custom event the parent <echeances-panel> listens for to open
+    // the edit dialog. `detail` carries the full échéance so the dialog
+    // doesn't need to re-fetch it.
+    e.stopPropagation();
+    this.dispatchEvent(
+      new CustomEvent("edit-echeance", {
+        detail: this.echeance,
+        bubbles: true,
+        composed: true,
+      }),
+    );
+  }
+
+  private _onKeydown(e: KeyboardEvent): void {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      this._onActivate(e);
+    }
+  }
+
   render() {
     const delta = daysUntil(this.echeance.due_date);
     return html`
-      <div class="row">
+      <div
+        class="row"
+        role="button"
+        tabindex="0"
+        @click=${this._onActivate}
+        @keydown=${this._onKeydown}
+      >
         <echeance-status-chip .delta=${delta}></echeance-status-chip>
         <div class="main">
           <div class="name">${this.echeance.name}</div>

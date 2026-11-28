@@ -27,7 +27,6 @@ export async function subscribeToUpdates(
   return hass.connection.subscribeEvents(() => onChange(), UPDATED_EVENT);
 }
 
-/** Minimal payload shapes for future mutation calls (Bloc 3+). */
 export interface CreatePayload {
   name: string;
   due_date: string;
@@ -37,6 +36,28 @@ export interface CreatePayload {
   recurrence?: Recurrence | null;
 }
 
-export interface UpdatePayload extends Partial<CreatePayload> {
-  echeance_id: string;
+export type UpdatePatch = Partial<CreatePayload>;
+
+export async function createEcheance(
+  hass: HomeAssistant,
+  payload: CreatePayload,
+): Promise<Echeance> {
+  const result = await hass.callWS<{ echeance: Echeance }>({
+    type: "echeances/create",
+    ...payload,
+  });
+  return result.echeance;
+}
+
+export async function updateEcheance(
+  hass: HomeAssistant,
+  id: string,
+  patch: UpdatePatch,
+): Promise<Echeance> {
+  const result = await hass.callWS<{ echeance: Echeance }>({
+    type: "echeances/update",
+    echeance_id: id,
+    ...patch,
+  });
+  return result.echeance;
 }

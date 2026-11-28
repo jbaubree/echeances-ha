@@ -13,6 +13,7 @@ from .notifications import async_register_action_listener
 from .scheduler import async_setup_scheduler
 from .services import async_register_services, async_unregister_services
 from .store import EcheancesStore
+from .websocket_api import async_register_websocket_api
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -30,13 +31,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     hass.data[DOMAIN][entry.entry_id] = {"store": store}
 
     async_register_services(hass)
+    async_register_websocket_api(hass)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
     entry.async_on_unload(async_register_action_listener(hass))
     entry.async_on_unload(await async_setup_scheduler(hass, entry))
     entry.async_on_unload(entry.add_update_listener(_async_options_updated))
 
-    # Subsequent phases wire up: websocket API and sidebar panel.
+    # Subsequent phase wires up: sidebar panel.
     return True
 
 

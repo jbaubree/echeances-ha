@@ -1,48 +1,20 @@
 /**
  * <echeances-panel> — Home Assistant sidebar panel for Échéances.
  *
- * Bloc 1 (bootstrap): minimal shell that proves the panel loads, picks up HA
- * theme variables, and has access to the hass connection. Subsequent blocs
- * add list / dialog / actions.
+ * Bloc 2: mounts <echeances-list> which fetches echeances/list and lives on
+ * echeances_updated events. The floating "+" button and the edit modal
+ * come in Bloc 3.
  */
-import { css, html, LitElement, type PropertyValues } from "lit";
-import { customElement, property, state } from "lit/decorators.js";
-
-/** Minimal HA type surface we touch from the panel. */
-interface HomeAssistant {
-  connection: {
-    sendMessagePromise: <T = unknown>(msg: Record<string, unknown>) => Promise<T>;
-    subscribeEvents: (
-      callback: (ev: { data: unknown }) => void,
-      eventType: string,
-    ) => Promise<() => Promise<void>>;
-  };
-  callWS: <T = unknown>(msg: Record<string, unknown>) => Promise<T>;
-  language?: string;
-  themes?: { darkMode: boolean };
-}
+import { css, html, LitElement } from "lit";
+import { customElement, property } from "lit/decorators.js";
+import type { HomeAssistant } from "./types";
+import "./components/echeances-list";
 
 @customElement("echeances-panel")
 export class EcheancesPanel extends LitElement {
   @property({ attribute: false }) hass!: HomeAssistant;
   @property({ attribute: false }) panel!: { config?: unknown };
   @property({ type: Boolean, reflect: true }) narrow = false;
-
-  @state() private _ready = false;
-
-  async connectedCallback(): Promise<void> {
-    super.connectedCallback();
-    // Bloc 2 will swap this placeholder for a real `echeances/list` fetch.
-    this._ready = true;
-  }
-
-  protected firstUpdated(_changed: PropertyValues): void {
-    // Smoke test the WS bridge early so a connection problem is visible.
-    if (this.hass?.callWS) {
-      // Fire-and-forget: result unused in Bloc 1.
-      this.hass.callWS({ type: "echeances/list" }).catch(() => undefined);
-    }
-  }
 
   static styles = css`
     :host {
@@ -67,13 +39,13 @@ export class EcheancesPanel extends LitElement {
       font-size: 24px;
       font-weight: 500;
     }
-    .placeholder {
-      padding: 24px;
-      border-radius: var(--ha-card-border-radius, 12px);
-      background: var(--card-background-color, #fff);
-      color: var(--secondary-text-color, #555);
-      font-style: italic;
-      text-align: center;
+    @media (max-width: 600px) {
+      :host {
+        padding: 12px;
+      }
+      h1 {
+        font-size: 20px;
+      }
     }
   `;
 
@@ -82,11 +54,7 @@ export class EcheancesPanel extends LitElement {
       <header>
         <h1>Échéances</h1>
       </header>
-      <div class="placeholder">
-        ${this._ready
-          ? "Panneau prêt. La liste des échéances arrive au bloc 2."
-          : "Chargement…"}
-      </div>
+      <echeances-list .hass=${this.hass}></echeances-list>
     `;
   }
 }

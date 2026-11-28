@@ -1,0 +1,42 @@
+/**
+ * Typed wrapper over hass.callWS / hass.connection for the echeances/* commands.
+ *
+ * Mutations (create/update/delete/renew/snooze) land in subsequent blocs;
+ * Bloc 2 only exposes `list` + `subscribeToUpdates`.
+ */
+import type { Echeance, HomeAssistant, Recurrence } from "../types";
+
+export const UPDATED_EVENT = "echeances_updated";
+
+export async function listEcheances(hass: HomeAssistant): Promise<Echeance[]> {
+  const result = await hass.callWS<{ echeances: Echeance[] }>({
+    type: "echeances/list",
+  });
+  return result.echeances;
+}
+
+/**
+ * Subscribe to the echeances_updated bus event (fired by services + the WS
+ * commands after every mutation). Returns an unsubscribe callable; callers
+ * MUST invoke it when the component unmounts.
+ */
+export async function subscribeToUpdates(
+  hass: HomeAssistant,
+  onChange: () => void,
+): Promise<() => Promise<void>> {
+  return hass.connection.subscribeEvents(() => onChange(), UPDATED_EVENT);
+}
+
+/** Minimal payload shapes for future mutation calls (Bloc 3+). */
+export interface CreatePayload {
+  name: string;
+  due_date: string;
+  category?: string | null;
+  amount?: number | null;
+  note?: string | null;
+  recurrence?: Recurrence | null;
+}
+
+export interface UpdatePayload extends Partial<CreatePayload> {
+  echeance_id: string;
+}

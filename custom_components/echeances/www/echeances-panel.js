@@ -72,34 +72,339 @@ const t=t=>(e,o)=>{ void 0!==o?o.addInitializer(()=>{customElements.define(t,e);
  * SPDX-License-Identifier: BSD-3-Clause
  */function r(r){return n({...r,state:true,attribute:false})}
 
+const UPDATED_EVENT = "echeances_updated";
+async function listEcheances(hass) {
+    const result = await hass.callWS({
+        type: "echeances/list",
+    });
+    return result.echeances;
+}
+/**
+ * Subscribe to the echeances_updated bus event (fired by services + the WS
+ * commands after every mutation). Returns an unsubscribe callable; callers
+ * MUST invoke it when the component unmounts.
+ */
+async function subscribeToUpdates(hass, onChange) {
+    return hass.connection.subscribeEvents(() => onChange(), UPDATED_EVENT);
+}
+
+/** Date / status / amount formatting helpers (French locale). */
+/** Parse an ISO "YYYY-MM-DD" into a Date at local midnight. */
+function parseIsoDate(iso) {
+    return new Date(`${iso}T00:00:00`);
+}
+/** DD/MM/YYYY (French short date). */
+function formatDateFR(iso) {
+    return parseIsoDate(iso).toLocaleDateString("fr-FR", {
+        day: "2-digit",
+        month: "2-digit",
+        year: "numeric",
+    });
+}
+/** Days between `isoDate` and today (today-local midnight). Negative = overdue. */
+function daysUntil(iso) {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const due = parseIsoDate(iso);
+    const ms = due.getTime() - today.getTime();
+    return Math.round(ms / (1000 * 60 * 60 * 24));
+}
+/** Pick a severity bucket from a delta in days. */
+function severityFromDelta(delta) {
+    if (delta < 0)
+        return "overdue";
+    if (delta <= 7)
+        return "imminent";
+    if (delta <= 30)
+        return "upcoming";
+    return "future";
+}
+/** Short label for the status chip. "J-N" convention: N days before the due date. */
+function statusLabel(delta) {
+    if (delta < 0)
+        return `Retard ${-delta}j`;
+    if (delta === 0)
+        return "Aujourd'hui";
+    return `J-${delta}`;
+}
+/** Format an amount in euros, French style ("420,50 €" / "1 234,00 €"). null → "". */
+function formatAmount(amount) {
+    if (amount == null)
+        return "";
+    return amount.toLocaleString("fr-FR", {
+        style: "currency",
+        currency: "EUR",
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+    });
+}
+
+let EcheanceStatusChip = class EcheanceStatusChip extends i {
+    constructor() {
+        super(...arguments);
+        this.delta = 0;
+    }
+    render() {
+        const severity = severityFromDelta(this.delta);
+        // Reflect severity as an attribute so the host-level CSS picks the right palette.
+        this.setAttribute("severity", severity);
+        return b `${statusLabel(this.delta)}`;
+    }
+};
+EcheanceStatusChip.styles = i$3 `
+    :host {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 500;
+      line-height: 1.5;
+      border: 1px solid transparent;
+      white-space: nowrap;
+    }
+    :host([severity="overdue"]) {
+      background: rgba(var(--rgb-error-color, 219, 68, 55), 0.15);
+      color: var(--error-color, #db4437);
+      border-color: var(--error-color, #db4437);
+    }
+    :host([severity="imminent"]) {
+      background: rgba(var(--rgb-warning-color, 255, 160, 0), 0.18);
+      color: var(--warning-color, #ffa000);
+      border-color: var(--warning-color, #ffa000);
+    }
+    :host([severity="upcoming"]) {
+      background: rgba(var(--rgb-primary-color, 3, 169, 244), 0.14);
+      color: var(--primary-color, #03a9f4);
+      border-color: var(--primary-color, #03a9f4);
+    }
+    :host([severity="future"]) {
+      background: var(--divider-color, rgba(0, 0, 0, 0.08));
+      color: var(--secondary-text-color, #727272);
+      border-color: transparent;
+    }
+  `;
+__decorate([
+    n({ type: Number })
+], EcheanceStatusChip.prototype, "delta", void 0);
+EcheanceStatusChip = __decorate([
+    t("echeance-status-chip")
+], EcheanceStatusChip);
+
+let EcheanceRow = class EcheanceRow extends i {
+    _renderMeta() {
+        const e = this.echeance;
+        const parts = [];
+        if (e.category)
+            parts.push(e.category);
+        parts.push(formatDateFR(e.due_date));
+        if (e.recurrence) {
+            const u = e.recurrence.unit === "months" ? "mois" : "an(s)";
+            parts.push(`tous les ${e.recurrence.value} ${u}`);
+        }
+        return b `
+      ${e.recurrence ? b `<span class="recurrence-dot"></span>` : ""}
+      ${parts.join(" · ")}
+    `;
+    }
+    render() {
+        const delta = daysUntil(this.echeance.due_date);
+        return b `
+      <div class="row">
+        <echeance-status-chip .delta=${delta}></echeance-status-chip>
+        <div class="main">
+          <div class="name">${this.echeance.name}</div>
+          <div class="meta">${this._renderMeta()}</div>
+        </div>
+        <div class="amount">${formatAmount(this.echeance.amount)}</div>
+      </div>
+    `;
+    }
+};
+EcheanceRow.styles = i$3 `
+    :host {
+      display: block;
+    }
+    .row {
+      display: grid;
+      grid-template-columns: auto 1fr auto;
+      gap: 12px;
+      align-items: center;
+      padding: 12px 16px;
+      background: var(--card-background-color, #fff);
+      border-radius: var(--ha-card-border-radius, 12px);
+      box-shadow: var(--ha-card-box-shadow, none);
+      border: 1px solid var(--divider-color, rgba(0, 0, 0, 0.08));
+    }
+    .main {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+    .name {
+      font-size: 15px;
+      font-weight: 500;
+      color: var(--primary-text-color, #000);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .meta {
+      font-size: 12px;
+      color: var(--secondary-text-color, #727272);
+      margin-top: 2px;
+    }
+    .amount {
+      font-variant-numeric: tabular-nums;
+      font-weight: 500;
+      color: var(--primary-text-color, #000);
+      white-space: nowrap;
+    }
+    .recurrence-dot {
+      display: inline-block;
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--primary-color, #03a9f4);
+      margin-right: 4px;
+      vertical-align: middle;
+    }
+  `;
+__decorate([
+    n({ attribute: false })
+], EcheanceRow.prototype, "echeance", void 0);
+EcheanceRow = __decorate([
+    t("echeance-row")
+], EcheanceRow);
+
+let EcheancesList = class EcheancesList extends i {
+    constructor() {
+        super(...arguments);
+        this._echeances = [];
+        this._loading = true;
+        this._error = null;
+        this._unsubscribe = null;
+    }
+    async connectedCallback() {
+        super.connectedCallback();
+        await this._fetch();
+        this._unsubscribe = await subscribeToUpdates(this.hass, () => {
+            void this._fetch();
+        });
+    }
+    async disconnectedCallback() {
+        super.disconnectedCallback();
+        if (this._unsubscribe) {
+            try {
+                await this._unsubscribe();
+            }
+            catch {
+                /* non-fatal */
+            }
+            this._unsubscribe = null;
+        }
+    }
+    updated(changed) {
+        // If hass is reassigned (e.g. HA reconnected), nothing to do — the connection
+        // underneath hass.callWS / subscribeEvents is transparent across reconnects.
+        super.updated(changed);
+    }
+    async _fetch() {
+        try {
+            this._echeances = await listEcheances(this.hass);
+            this._loading = false;
+            this._error = null;
+        }
+        catch (err) {
+            this._loading = false;
+            this._error = String(err);
+        }
+    }
+    render() {
+        if (this._loading) {
+            return b `<div class="loading">Chargement…</div>`;
+        }
+        if (this._error) {
+            return b `<div class="error">Erreur : ${this._error}</div>`;
+        }
+        if (this._echeances.length === 0) {
+            return b `
+        <div class="empty">
+          <div class="empty-title">Aucune échéance pour l'instant</div>
+          <div class="empty-sub">
+            Ajoute une échéance via le bouton + (bientôt) ou le service
+            <code>echeances.add</code> dans les outils de développement.
+          </div>
+        </div>
+      `;
+        }
+        return b `
+      <div class="items">
+        ${this._echeances.map((e) => b `<echeance-row .echeance=${e}></echeance-row>`)}
+      </div>
+    `;
+    }
+};
+EcheancesList.styles = i$3 `
+    :host {
+      display: block;
+    }
+    .items {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .empty,
+    .loading,
+    .error {
+      padding: 32px 16px;
+      text-align: center;
+      border-radius: var(--ha-card-border-radius, 12px);
+      background: var(--card-background-color, #fff);
+      border: 1px dashed var(--divider-color, rgba(0, 0, 0, 0.12));
+    }
+    .empty-title {
+      font-size: 16px;
+      font-weight: 500;
+      color: var(--primary-text-color, #000);
+      margin-bottom: 4px;
+    }
+    .empty-sub {
+      font-size: 13px;
+      color: var(--secondary-text-color, #727272);
+    }
+    .error {
+      color: var(--error-color, #db4437);
+      border-color: var(--error-color, #db4437);
+    }
+  `;
+__decorate([
+    n({ attribute: false })
+], EcheancesList.prototype, "hass", void 0);
+__decorate([
+    r()
+], EcheancesList.prototype, "_echeances", void 0);
+__decorate([
+    r()
+], EcheancesList.prototype, "_loading", void 0);
+__decorate([
+    r()
+], EcheancesList.prototype, "_error", void 0);
+EcheancesList = __decorate([
+    t("echeances-list")
+], EcheancesList);
+
 let EcheancesPanel = class EcheancesPanel extends i {
     constructor() {
         super(...arguments);
         this.narrow = false;
-        this._ready = false;
-    }
-    async connectedCallback() {
-        super.connectedCallback();
-        // Bloc 2 will swap this placeholder for a real `echeances/list` fetch.
-        this._ready = true;
-    }
-    firstUpdated(_changed) {
-        // Smoke test the WS bridge early so a connection problem is visible.
-        if (this.hass?.callWS) {
-            // Fire-and-forget: result unused in Bloc 1.
-            this.hass.callWS({ type: "echeances/list" }).catch(() => undefined);
-        }
     }
     render() {
         return b `
       <header>
         <h1>Échéances</h1>
       </header>
-      <div class="placeholder">
-        ${this._ready
-            ? "Panneau prêt. La liste des échéances arrive au bloc 2."
-            : "Chargement…"}
-      </div>
+      <echeances-list .hass=${this.hass}></echeances-list>
     `;
     }
 };
@@ -126,13 +431,13 @@ EcheancesPanel.styles = i$3 `
       font-size: 24px;
       font-weight: 500;
     }
-    .placeholder {
-      padding: 24px;
-      border-radius: var(--ha-card-border-radius, 12px);
-      background: var(--card-background-color, #fff);
-      color: var(--secondary-text-color, #555);
-      font-style: italic;
-      text-align: center;
+    @media (max-width: 600px) {
+      :host {
+        padding: 12px;
+      }
+      h1 {
+        font-size: 20px;
+      }
     }
   `;
 __decorate([
@@ -144,9 +449,6 @@ __decorate([
 __decorate([
     n({ type: Boolean, reflect: true })
 ], EcheancesPanel.prototype, "narrow", void 0);
-__decorate([
-    r()
-], EcheancesPanel.prototype, "_ready", void 0);
 EcheancesPanel = __decorate([
     t("echeances-panel")
 ], EcheancesPanel);

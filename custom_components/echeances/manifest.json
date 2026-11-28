@@ -1,13 +1,13 @@
 {
   "domain": "echeances",
   "name": "Échéances",
-  "version": "0.1.0",
-  "documentation": "https://github.com/jbaubree/echeances-ha",
-  "issue_tracker": "https://github.com/jbaubree/echeances-ha/issues",
   "codeowners": ["@jbaubree"],
   "config_flow": true,
-  "iot_class": "local_push",
-  "integration_type": "service",
   "dependencies": ["http", "websocket_api"],
-  "requirements": []
+  "documentation": "https://github.com/jbaubree/echeances-ha",
+  "integration_type": "service",
+  "iot_class": "local_push",
+  "issue_tracker": "https://github.com/jbaubree/echeances-ha/issues",
+  "requirements": [],
+  "version": "0.1.0"
 }

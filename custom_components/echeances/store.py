@@ -9,8 +9,8 @@ from __future__ import annotations
 
 import dataclasses
 import uuid
-from datetime import date, datetime, timedelta, timezone
-from typing import Any, Optional
+from datetime import UTC, date, datetime, timedelta
+from typing import Any
 
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.storage import Store
@@ -66,7 +66,7 @@ class EcheancesStore:
         """All échéances, sorted by due_date ascending."""
         return sorted(self._items.values(), key=lambda e: e.due_date)
 
-    async def async_get(self, id: str) -> Optional[Echeance]:
+    async def async_get(self, id: str) -> Echeance | None:
         return self._items.get(id)
 
     # ---------- Mutations --------------------------------------------------
@@ -76,12 +76,12 @@ class EcheancesStore:
         *,
         name: str,
         due_date: date,
-        category: Optional[str] = None,
-        amount: Optional[float] = None,
-        note: Optional[str] = None,
-        recurrence: Optional[Recurrence] = None,
+        category: str | None = None,
+        amount: float | None = None,
+        note: str | None = None,
+        recurrence: Recurrence | None = None,
     ) -> Echeance:
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         e = Echeance(
             id=str(uuid.uuid4()),
             name=name,
@@ -124,7 +124,7 @@ class EcheancesStore:
             amount=existing.amount if amount is _UNSET else amount,
             note=existing.note if note is _UNSET else note,
             recurrence=existing.recurrence if recurrence is _UNSET else recurrence,
-            updated_at=datetime.now(timezone.utc),
+            updated_at=datetime.now(UTC),
         )
         self._items[id] = updated
         await self._async_save()

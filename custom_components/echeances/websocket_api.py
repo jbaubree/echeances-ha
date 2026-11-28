@@ -15,9 +15,9 @@ from typing import Any
 import voluptuous as vol
 from homeassistant.components import websocket_api
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers.dispatcher import async_dispatcher_send
 
 from .const import DOMAIN, EVENT_UPDATED, SIGNAL_DATA_CHANGED
-from homeassistant.helpers.dispatcher import async_dispatcher_send
 from .models import Recurrence, echeance_to_dict
 from .store import EcheancesStore
 

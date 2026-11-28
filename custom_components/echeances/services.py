@@ -7,7 +7,7 @@ Store then dispatches SIGNAL_DATA_CHANGED so sensors refresh.
 from __future__ import annotations
 
 import logging
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 import homeassistant.helpers.config_validation as cv
@@ -219,7 +219,7 @@ async def _async_test_notification(
     notify_service: str = effective[CONF_NOTIFY_SERVICE]
 
     today = date.today()
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     fake = Echeance(
         id=TEST_NOTIFICATION_UUID,
         name="Test échéance",

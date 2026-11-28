@@ -2,8 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date, datetime, timezone
-from unittest.mock import AsyncMock, patch
+from datetime import UTC, date, datetime
 
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
@@ -28,8 +27,7 @@ from custom_components.echeances.notifications import (
     build_notification_payload,
 )
 
-
-_NOW = datetime(2026, 11, 28, 14, 2, 11, tzinfo=timezone.utc)
+_NOW = datetime(2026, 11, 28, 14, 2, 11, tzinfo=UTC)
 
 
 def _make_echeance(

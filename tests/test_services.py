@@ -2,12 +2,10 @@
 
 from __future__ import annotations
 
-from datetime import date
 from unittest.mock import patch
 
 import pytest
 import voluptuous as vol
-from homeassistant.core import SupportsResponse
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 

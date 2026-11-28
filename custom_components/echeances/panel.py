@@ -7,6 +7,7 @@ at `/echeances`. The web component (bundled Lit) is served from
 
 from __future__ import annotations
 
+import contextlib
 import logging
 from pathlib import Path
 
@@ -43,10 +44,8 @@ async def async_register_panel(hass: HomeAssistant) -> None:
         hass.data[static_flag] = True
 
     # Remove any pre-existing panel registration (reloads, re-setup).
-    try:
+    with contextlib.suppress(Exception):
         frontend.async_remove_panel(hass, PANEL_URL_PATH)
-    except Exception:  # noqa: BLE001 — frontend raises a bare exception on missing
-        pass
 
     frontend.async_register_built_in_panel(
         hass,
@@ -69,7 +68,5 @@ async def async_register_panel(hass: HomeAssistant) -> None:
 
 def async_unregister_panel(hass: HomeAssistant) -> None:
     """Remove the sidebar panel entry. Static path stays — HA keeps it for the session."""
-    try:
+    with contextlib.suppress(Exception):
         frontend.async_remove_panel(hass, PANEL_URL_PATH)
-    except Exception:  # noqa: BLE001
-        pass

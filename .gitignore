@@ -29,3 +29,6 @@ frontend/dist/
 .vscode/
 .idea/
 .DS_Store
+
+# Personal / machine-specific deploy script (not for the public repo)
+scripts/deploy-to-jbserver.sh

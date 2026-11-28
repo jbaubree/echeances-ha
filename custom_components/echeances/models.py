@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date, datetime
-from typing import Any, Optional
+from typing import Any
 
 from dateutil.relativedelta import relativedelta
 
@@ -41,11 +41,11 @@ class Echeance:
 
     id: str
     name: str
-    category: Optional[str]
+    category: str | None
     due_date: date
-    amount: Optional[float]
-    note: Optional[str]
-    recurrence: Optional[Recurrence]
+    amount: float | None
+    note: str | None
+    recurrence: Recurrence | None
     created_at: datetime
     updated_at: datetime
 

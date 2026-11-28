@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import dataclasses
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 
 import pytest
 
@@ -14,7 +14,6 @@ from custom_components.echeances.models import (
     echeance_from_dict,
     echeance_to_dict,
 )
-
 
 # ---------- Recurrence ---------------------------------------------------------
 
@@ -72,7 +71,7 @@ class TestComputeNextDate:
 # ---------- Echeance ----------------------------------------------------------
 
 
-_NOW = datetime(2026, 11, 28, 14, 2, 11, tzinfo=timezone.utc)
+_NOW = datetime(2026, 11, 28, 14, 2, 11, tzinfo=UTC)
 
 
 def _make_echeance(**overrides) -> Echeance:

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 
 import pytest
 from freezegun import freeze_time
@@ -47,7 +47,7 @@ class TestAdd:
     async def test_generates_uuid_and_timestamps(self, store: EcheancesStore) -> None:
         e = await store.async_add(name="X", due_date=date(2026, 5, 1))
         assert len(e.id) == 36  # UUID4 string length (8-4-4-4-12)
-        assert e.created_at == datetime(2026, 11, 28, 14, 2, 11, tzinfo=timezone.utc)
+        assert e.created_at == datetime(2026, 11, 28, 14, 2, 11, tzinfo=UTC)
         assert e.updated_at == e.created_at
 
     async def test_returns_full_record(self, store: EcheancesStore) -> None:

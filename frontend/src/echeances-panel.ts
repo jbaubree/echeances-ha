@@ -1,16 +1,22 @@
 /**
  * <echeances-panel> — Home Assistant sidebar panel for Échéances.
  *
- * Bloc 3: floating "+" button opens <echeance-dialog> in create mode;
- * clicking an <echeance-row> opens the dialog in edit mode. The
- * echeances_updated event (fired after every mutation) refreshes the list
- * automatically via <echeances-list>.
+ * Bloc 4: row ⋮ menu wires renew / snooze / delete via the WS API. Delete
+ * goes through a confirm-dialog first; renew and snooze fire directly
+ * (list refreshes via the echeances_updated event). Any failure is surfaced
+ * as a toast-style banner.
  */
 import { css, html, LitElement } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import type { Echeance, HomeAssistant } from "./types";
+import {
+  deleteEcheance,
+  renewEcheance,
+  snoozeEcheance,
+} from "./utils/ws-client";
 import "./components/echeances-list";
 import "./components/echeance-dialog";
+import "./components/confirm-dialog";
 import type { DialogMode } from "./components/echeance-dialog";
 
 @customElement("echeances-panel")
@@ -19,9 +25,17 @@ export class EcheancesPanel extends LitElement {
   @property({ attribute: false }) panel!: { config?: unknown };
   @property({ type: Boolean, reflect: true }) narrow = false;
 
+  // Edit dialog state
   @state() private _dialogOpen = false;
   @state() private _dialogMode: DialogMode = "create";
   @state() private _dialogEcheance: Echeance | null = null;
+
+  // Confirm-delete dialog state
+  @state() private _confirmOpen = false;
+  @state() private _pendingDelete: Echeance | null = null;
+
+  // Toast-style banner for action errors
+  @state() private _toast: { message: string; kind: "error" } | null = null;
 
   private _openCreate(): void {
     this._dialogMode = "create";
@@ -29,7 +43,7 @@ export class EcheancesPanel extends LitElement {
     this._dialogOpen = true;
   }
 
-  private _onEditEcheance(e: CustomEvent<Echeance>): void {
+  private _onEdit(e: CustomEvent<Echeance>): void {
     this._dialogMode = "edit";
     this._dialogEcheance = e.detail;
     this._dialogOpen = true;
@@ -38,6 +52,52 @@ export class EcheancesPanel extends LitElement {
   private _onDialogClosed(): void {
     this._dialogOpen = false;
     this._dialogEcheance = null;
+  }
+
+  private async _onRenew(e: CustomEvent<Echeance>): Promise<void> {
+    try {
+      await renewEcheance(this.hass, e.detail.id);
+    } catch (err) {
+      this._showError(`Impossible de renouveler : ${err}`);
+    }
+  }
+
+  private async _onSnooze(e: CustomEvent<Echeance>): Promise<void> {
+    try {
+      await snoozeEcheance(this.hass, e.detail.id, 7);
+    } catch (err) {
+      this._showError(`Impossible de reporter : ${err}`);
+    }
+  }
+
+  private _onDeleteRequest(e: CustomEvent<Echeance>): void {
+    this._pendingDelete = e.detail;
+    this._confirmOpen = true;
+  }
+
+  private async _onDeleteConfirmed(): Promise<void> {
+    const target = this._pendingDelete;
+    this._confirmOpen = false;
+    this._pendingDelete = null;
+    if (!target) return;
+    try {
+      await deleteEcheance(this.hass, target.id);
+    } catch (err) {
+      this._showError(`Impossible de supprimer : ${err}`);
+    }
+  }
+
+  private _onDeleteCancelled(): void {
+    this._confirmOpen = false;
+    this._pendingDelete = null;
+  }
+
+  private _showError(message: string): void {
+    this._toast = { message, kind: "error" };
+    // Auto-dismiss after a few seconds
+    window.setTimeout(() => {
+      this._toast = null;
+    }, 5000);
   }
 
   static styles = css`
@@ -97,6 +157,22 @@ export class EcheancesPanel extends LitElement {
       outline: 2px solid var(--primary-color, #03a9f4);
       outline-offset: 3px;
     }
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: 24px;
+      transform: translateX(-50%);
+      max-width: calc(100vw - 32px);
+      padding: 12px 20px;
+      border-radius: 8px;
+      font-size: 14px;
+      z-index: 20;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
+    }
+    .toast.error {
+      background: var(--error-color, #db4437);
+      color: var(--text-primary-color, #fff);
+    }
     @media (max-width: 600px) {
       :host {
         padding: 12px;
@@ -120,7 +196,10 @@ export class EcheancesPanel extends LitElement {
 
       <echeances-list
         .hass=${this.hass}
-        @edit-echeance=${this._onEditEcheance}
+        @edit-echeance=${this._onEdit}
+        @renew-echeance=${this._onRenew}
+        @snooze-echeance=${this._onSnooze}
+        @delete-echeance=${this._onDeleteRequest}
       ></echeances-list>
 
       <button
@@ -139,6 +218,23 @@ export class EcheancesPanel extends LitElement {
         .echeance=${this._dialogEcheance}
         @dialog-closed=${this._onDialogClosed}
       ></echeance-dialog>
+
+      <confirm-dialog
+        .open=${this._confirmOpen}
+        title="Supprimer cette échéance ?"
+        message=${this._pendingDelete
+          ? `« ${this._pendingDelete.name} » sera supprimée définitivement.`
+          : ""}
+        confirmLabel="Supprimer"
+        cancelLabel="Annuler"
+        variant="danger"
+        @confirm=${this._onDeleteConfirmed}
+        @cancel=${this._onDeleteCancelled}
+      ></confirm-dialog>
+
+      ${this._toast
+        ? html`<div class="toast ${this._toast.kind}">${this._toast.message}</div>`
+        : ""}
     `;
   }
 }

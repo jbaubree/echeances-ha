@@ -61,3 +61,37 @@ export async function updateEcheance(
   });
   return result.echeance;
 }
+
+export async function renewEcheance(
+  hass: HomeAssistant,
+  id: string,
+): Promise<Echeance> {
+  const result = await hass.callWS<{ echeance: Echeance }>({
+    type: "echeances/renew",
+    echeance_id: id,
+  });
+  return result.echeance;
+}
+
+export async function snoozeEcheance(
+  hass: HomeAssistant,
+  id: string,
+  days = 7,
+): Promise<Echeance> {
+  const result = await hass.callWS<{ echeance: Echeance }>({
+    type: "echeances/snooze",
+    echeance_id: id,
+    days,
+  });
+  return result.echeance;
+}
+
+export async function deleteEcheance(
+  hass: HomeAssistant,
+  id: string,
+): Promise<void> {
+  await hass.callWS<{ success: boolean }>({
+    type: "echeances/delete",
+    echeance_id: id,
+  });
+}

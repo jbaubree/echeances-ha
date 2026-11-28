@@ -115,6 +115,27 @@ async function updateEcheance(hass, id, patch) {
     });
     return result.echeance;
 }
+async function renewEcheance(hass, id) {
+    const result = await hass.callWS({
+        type: "echeances/renew",
+        echeance_id: id,
+    });
+    return result.echeance;
+}
+async function snoozeEcheance(hass, id, days = 7) {
+    const result = await hass.callWS({
+        type: "echeances/snooze",
+        echeance_id: id,
+        days,
+    });
+    return result.echeance;
+}
+async function deleteEcheance(hass, id) {
+    await hass.callWS({
+        type: "echeances/delete",
+        echeance_id: id,
+    });
+}
 
 /** Date / status / amount formatting helpers (French locale). */
 /** Parse an ISO "YYYY-MM-DD" into a Date at local midnight. */
@@ -220,6 +241,53 @@ EcheanceStatusChip = __decorate([
 ], EcheanceStatusChip);
 
 let EcheanceRow = class EcheanceRow extends i {
+    constructor() {
+        super(...arguments);
+        this._menuOpen = false;
+        /** Any click outside the row's shadow boundary closes the menu. */
+        this._onDocumentClick = (e) => {
+            if (!this._menuOpen)
+                return;
+            const path = e.composedPath();
+            if (!path.includes(this))
+                this._menuOpen = false;
+        };
+    }
+    connectedCallback() {
+        super.connectedCallback();
+        document.addEventListener("click", this._onDocumentClick);
+    }
+    disconnectedCallback() {
+        super.disconnectedCallback();
+        document.removeEventListener("click", this._onDocumentClick);
+    }
+    _emit(type) {
+        this.dispatchEvent(new CustomEvent(type, {
+            detail: this.echeance,
+            bubbles: true,
+            composed: true,
+        }));
+    }
+    _onRowActivate(e) {
+        // Row body click = edit. ⋮ button + menu items stopPropagation themselves.
+        e.stopPropagation();
+        this._emit("edit-echeance");
+    }
+    _onRowKeydown(e) {
+        if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            this._onRowActivate(e);
+        }
+    }
+    _onMenuButtonClick(e) {
+        e.stopPropagation();
+        this._menuOpen = !this._menuOpen;
+    }
+    _onMenuAction(type, e) {
+        e.stopPropagation();
+        this._menuOpen = false;
+        this._emit(type);
+    }
     _renderMeta() {
         const e = this.echeance;
         const parts = [];
@@ -235,32 +303,16 @@ let EcheanceRow = class EcheanceRow extends i {
       ${parts.join(" · ")}
     `;
     }
-    _onActivate(e) {
-        // Bubbling custom event the parent <echeances-panel> listens for to open
-        // the edit dialog. `detail` carries the full échéance so the dialog
-        // doesn't need to re-fetch it.
-        e.stopPropagation();
-        this.dispatchEvent(new CustomEvent("edit-echeance", {
-            detail: this.echeance,
-            bubbles: true,
-            composed: true,
-        }));
-    }
-    _onKeydown(e) {
-        if (e.key === "Enter" || e.key === " ") {
-            e.preventDefault();
-            this._onActivate(e);
-        }
-    }
     render() {
         const delta = daysUntil(this.echeance.due_date);
+        const isRecurrent = !!this.echeance.recurrence;
         return b `
       <div
         class="row"
         role="button"
         tabindex="0"
-        @click=${this._onActivate}
-        @keydown=${this._onKeydown}
+        @click=${this._onRowActivate}
+        @keydown=${this._onRowKeydown}
       >
         <echeance-status-chip .delta=${delta}></echeance-status-chip>
         <div class="main">
@@ -268,6 +320,57 @@ let EcheanceRow = class EcheanceRow extends i {
           <div class="meta">${this._renderMeta()}</div>
         </div>
         <div class="amount">${formatAmount(this.echeance.amount)}</div>
+        <div class="menu-wrapper">
+          <button
+            class="menu-button"
+            type="button"
+            aria-label="Actions"
+            aria-haspopup="menu"
+            aria-expanded=${this._menuOpen}
+            @click=${this._onMenuButtonClick}
+          >
+            ⋮
+          </button>
+          ${this._menuOpen
+            ? b `
+                <div class="menu" role="menu">
+                  <button
+                    role="menuitem"
+                    type="button"
+                    @click=${(e) => this._onMenuAction("edit-echeance", e)}
+                  >
+                    Modifier
+                  </button>
+                  <button
+                    role="menuitem"
+                    type="button"
+                    ?disabled=${!isRecurrent}
+                    title=${!isRecurrent
+                ? "Échéance non récurrente"
+                : ""}
+                    @click=${(e) => isRecurrent && this._onMenuAction("renew-echeance", e)}
+                  >
+                    Renouveler
+                  </button>
+                  <button
+                    role="menuitem"
+                    type="button"
+                    @click=${(e) => this._onMenuAction("snooze-echeance", e)}
+                  >
+                    Reporter 7j
+                  </button>
+                  <button
+                    class="danger"
+                    role="menuitem"
+                    type="button"
+                    @click=${(e) => this._onMenuAction("delete-echeance", e)}
+                  >
+                    Supprimer
+                  </button>
+                </div>
+              `
+            : ""}
+        </div>
       </div>
     `;
     }
@@ -275,13 +378,14 @@ let EcheanceRow = class EcheanceRow extends i {
 EcheanceRow.styles = i$3 `
     :host {
       display: block;
+      position: relative;
     }
     .row {
       display: grid;
-      grid-template-columns: auto 1fr auto;
+      grid-template-columns: auto 1fr auto auto;
       gap: 12px;
       align-items: center;
-      padding: 12px 16px;
+      padding: 12px 8px 12px 16px;
       background: var(--card-background-color, #fff);
       border-radius: var(--ha-card-border-radius, 12px);
       box-shadow: var(--ha-card-box-shadow, none);
@@ -290,7 +394,10 @@ EcheanceRow.styles = i$3 `
       transition: background 0.15s;
     }
     .row:hover {
-      background: var(--state-icon-hover-color, var(--divider-color, rgba(0, 0, 0, 0.04)));
+      background: var(
+        --state-icon-hover-color,
+        var(--divider-color, rgba(0, 0, 0, 0.04))
+      );
     }
     .row:focus-visible {
       outline: 2px solid var(--primary-color, #03a9f4);
@@ -329,10 +436,73 @@ EcheanceRow.styles = i$3 `
       margin-right: 4px;
       vertical-align: middle;
     }
+
+    .menu-wrapper {
+      position: relative;
+    }
+    .menu-button {
+      width: 32px;
+      height: 32px;
+      border: none;
+      background: transparent;
+      cursor: pointer;
+      border-radius: 50%;
+      color: var(--secondary-text-color, #727272);
+      font-size: 20px;
+      line-height: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .menu-button:hover {
+      background: var(--divider-color, rgba(0, 0, 0, 0.08));
+      color: var(--primary-text-color, #000);
+    }
+    .menu-button:focus-visible {
+      outline: 2px solid var(--primary-color, #03a9f4);
+      outline-offset: 1px;
+    }
+
+    .menu {
+      position: absolute;
+      top: calc(100% + 4px);
+      right: 0;
+      min-width: 180px;
+      background: var(--card-background-color, #fff);
+      border: 1px solid var(--divider-color, rgba(0, 0, 0, 0.12));
+      border-radius: 8px;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.2);
+      padding: 4px 0;
+      z-index: 50;
+    }
+    .menu button {
+      display: block;
+      width: 100%;
+      text-align: left;
+      padding: 8px 14px;
+      border: none;
+      background: transparent;
+      cursor: pointer;
+      font: inherit;
+      color: var(--primary-text-color, #000);
+    }
+    .menu button:hover {
+      background: var(--divider-color, rgba(0, 0, 0, 0.06));
+    }
+    .menu button.danger {
+      color: var(--error-color, #db4437);
+    }
+    .menu button:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
   `;
 __decorate([
     n({ attribute: false })
 ], EcheanceRow.prototype, "echeance", void 0);
+__decorate([
+    r()
+], EcheanceRow.prototype, "_menuOpen", void 0);
 EcheanceRow = __decorate([
     t("echeance-row")
 ], EcheanceRow);
@@ -966,20 +1136,185 @@ EcheanceDialog = __decorate([
     t("echeance-dialog")
 ], EcheanceDialog);
 
+let ConfirmDialog = class ConfirmDialog extends i {
+    constructor() {
+        super(...arguments);
+        this.open = false;
+        this.title = "Confirmer";
+        this.message = "";
+        this.confirmLabel = "Confirmer";
+        this.cancelLabel = "Annuler";
+        this.variant = "default";
+    }
+    _emit(type) {
+        this.dispatchEvent(new CustomEvent(type, { bubbles: true, composed: true }));
+    }
+    _onBackdropClick() {
+        this._emit("cancel");
+    }
+    _onKeydown(e) {
+        if (e.key === "Escape") {
+            e.stopPropagation();
+            this._emit("cancel");
+        }
+    }
+    render() {
+        if (!this.open)
+            return b ``;
+        return b `
+      <div
+        class="overlay"
+        @click=${this._onBackdropClick}
+        @keydown=${this._onKeydown}
+        tabindex="-1"
+      >
+        <div
+          class="modal"
+          role="alertdialog"
+          aria-modal="true"
+          aria-label=${this.title}
+          @click=${(e) => e.stopPropagation()}
+        >
+          <header><h2>${this.title}</h2></header>
+          ${this.message
+            ? b `<div class="message">${this.message}</div>`
+            : ""}
+          <footer>
+            <button
+              class="secondary"
+              type="button"
+              @click=${() => this._emit("cancel")}
+            >
+              ${this.cancelLabel}
+            </button>
+            <button
+              class="primary ${this.variant === "danger" ? "danger" : ""}"
+              type="button"
+              @click=${() => this._emit("confirm")}
+            >
+              ${this.confirmLabel}
+            </button>
+          </footer>
+        </div>
+      </div>
+    `;
+    }
+};
+ConfirmDialog.styles = i$3 `
+    :host {
+      display: none;
+    }
+    :host([open]) {
+      display: block;
+    }
+    .overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.5);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 10000;
+      padding: 16px;
+      box-sizing: border-box;
+    }
+    .modal {
+      background: var(--card-background-color, #fff);
+      color: var(--primary-text-color, #000);
+      border-radius: var(--ha-card-border-radius, 12px);
+      width: 100%;
+      max-width: 420px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+      overflow: hidden;
+    }
+    header {
+      padding: 16px 20px 0;
+    }
+    header h2 {
+      margin: 0 0 8px;
+      font-size: 17px;
+      font-weight: 500;
+    }
+    .message {
+      padding: 0 20px 16px;
+      font-size: 14px;
+      color: var(--secondary-text-color, #727272);
+    }
+    footer {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      padding: 12px 20px;
+      border-top: 1px solid var(--divider-color, rgba(0, 0, 0, 0.08));
+    }
+    button {
+      font: inherit;
+      padding: 8px 16px;
+      border-radius: 6px;
+      cursor: pointer;
+      border: 1px solid transparent;
+    }
+    button.secondary {
+      background: transparent;
+      color: var(--primary-text-color, #000);
+      border-color: var(--divider-color, rgba(0, 0, 0, 0.2));
+    }
+    button.secondary:hover {
+      background: var(--divider-color, rgba(0, 0, 0, 0.05));
+    }
+    button.primary {
+      background: var(--primary-color, #03a9f4);
+      color: var(--text-primary-color, #fff);
+    }
+    button.primary.danger {
+      background: var(--error-color, #db4437);
+    }
+    button.primary:hover {
+      filter: brightness(0.95);
+    }
+  `;
+__decorate([
+    n({ type: Boolean, reflect: true })
+], ConfirmDialog.prototype, "open", void 0);
+__decorate([
+    n()
+], ConfirmDialog.prototype, "title", void 0);
+__decorate([
+    n()
+], ConfirmDialog.prototype, "message", void 0);
+__decorate([
+    n()
+], ConfirmDialog.prototype, "confirmLabel", void 0);
+__decorate([
+    n()
+], ConfirmDialog.prototype, "cancelLabel", void 0);
+__decorate([
+    n()
+], ConfirmDialog.prototype, "variant", void 0);
+ConfirmDialog = __decorate([
+    t("confirm-dialog")
+], ConfirmDialog);
+
 let EcheancesPanel = class EcheancesPanel extends i {
     constructor() {
         super(...arguments);
         this.narrow = false;
+        // Edit dialog state
         this._dialogOpen = false;
         this._dialogMode = "create";
         this._dialogEcheance = null;
+        // Confirm-delete dialog state
+        this._confirmOpen = false;
+        this._pendingDelete = null;
+        // Toast-style banner for action errors
+        this._toast = null;
     }
     _openCreate() {
         this._dialogMode = "create";
         this._dialogEcheance = null;
         this._dialogOpen = true;
     }
-    _onEditEcheance(e) {
+    _onEdit(e) {
         this._dialogMode = "edit";
         this._dialogEcheance = e.detail;
         this._dialogOpen = true;
@@ -987,6 +1322,50 @@ let EcheancesPanel = class EcheancesPanel extends i {
     _onDialogClosed() {
         this._dialogOpen = false;
         this._dialogEcheance = null;
+    }
+    async _onRenew(e) {
+        try {
+            await renewEcheance(this.hass, e.detail.id);
+        }
+        catch (err) {
+            this._showError(`Impossible de renouveler : ${err}`);
+        }
+    }
+    async _onSnooze(e) {
+        try {
+            await snoozeEcheance(this.hass, e.detail.id, 7);
+        }
+        catch (err) {
+            this._showError(`Impossible de reporter : ${err}`);
+        }
+    }
+    _onDeleteRequest(e) {
+        this._pendingDelete = e.detail;
+        this._confirmOpen = true;
+    }
+    async _onDeleteConfirmed() {
+        const target = this._pendingDelete;
+        this._confirmOpen = false;
+        this._pendingDelete = null;
+        if (!target)
+            return;
+        try {
+            await deleteEcheance(this.hass, target.id);
+        }
+        catch (err) {
+            this._showError(`Impossible de supprimer : ${err}`);
+        }
+    }
+    _onDeleteCancelled() {
+        this._confirmOpen = false;
+        this._pendingDelete = null;
+    }
+    _showError(message) {
+        this._toast = { message, kind: "error" };
+        // Auto-dismiss after a few seconds
+        window.setTimeout(() => {
+            this._toast = null;
+        }, 5000);
     }
     render() {
         return b `
@@ -996,7 +1375,10 @@ let EcheancesPanel = class EcheancesPanel extends i {
 
       <echeances-list
         .hass=${this.hass}
-        @edit-echeance=${this._onEditEcheance}
+        @edit-echeance=${this._onEdit}
+        @renew-echeance=${this._onRenew}
+        @snooze-echeance=${this._onSnooze}
+        @delete-echeance=${this._onDeleteRequest}
       ></echeances-list>
 
       <button
@@ -1015,6 +1397,23 @@ let EcheancesPanel = class EcheancesPanel extends i {
         .echeance=${this._dialogEcheance}
         @dialog-closed=${this._onDialogClosed}
       ></echeance-dialog>
+
+      <confirm-dialog
+        .open=${this._confirmOpen}
+        title="Supprimer cette échéance ?"
+        message=${this._pendingDelete
+            ? `« ${this._pendingDelete.name} » sera supprimée définitivement.`
+            : ""}
+        confirmLabel="Supprimer"
+        cancelLabel="Annuler"
+        variant="danger"
+        @confirm=${this._onDeleteConfirmed}
+        @cancel=${this._onDeleteCancelled}
+      ></confirm-dialog>
+
+      ${this._toast
+            ? b `<div class="toast ${this._toast.kind}">${this._toast.message}</div>`
+            : ""}
     `;
     }
 };
@@ -1075,6 +1474,22 @@ EcheancesPanel.styles = i$3 `
       outline: 2px solid var(--primary-color, #03a9f4);
       outline-offset: 3px;
     }
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: 24px;
+      transform: translateX(-50%);
+      max-width: calc(100vw - 32px);
+      padding: 12px 20px;
+      border-radius: 8px;
+      font-size: 14px;
+      z-index: 20;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
+    }
+    .toast.error {
+      background: var(--error-color, #db4437);
+      color: var(--text-primary-color, #fff);
+    }
     @media (max-width: 600px) {
       :host {
         padding: 12px;
@@ -1107,6 +1522,15 @@ __decorate([
 __decorate([
     r()
 ], EcheancesPanel.prototype, "_dialogEcheance", void 0);
+__decorate([
+    r()
+], EcheancesPanel.prototype, "_confirmOpen", void 0);
+__decorate([
+    r()
+], EcheancesPanel.prototype, "_pendingDelete", void 0);
+__decorate([
+    r()
+], EcheancesPanel.prototype, "_toast", void 0);
 EcheancesPanel = __decorate([
     t("echeances-panel")
 ], EcheancesPanel);

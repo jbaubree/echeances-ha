@@ -1,0 +1,128 @@
+# Service schemas rendered in Home Assistant's Dev Tools → Services UI.
+# Keep in sync with services.py voluptuous schemas and strings.json labels.
+
+add:
+  name: Ajouter une échéance
+  description: Crée une nouvelle échéance.
+  fields:
+    name:
+      description: Nom de l'échéance
+      required: true
+      example: Assurance voiture
+      selector:
+        text:
+    due_date:
+      description: Date d'échéance (YYYY-MM-DD)
+      required: true
+      example: "2027-03-15"
+      selector:
+        date:
+    category:
+      description: Catégorie libre
+      example: Assurance
+      selector:
+        text:
+    amount:
+      description: Montant en euros
+      example: 420.5
+      selector:
+        number:
+          mode: box
+          step: 0.01
+    note:
+      description: Note libre
+      selector:
+        text:
+          multiline: true
+    recurrence_value:
+      description: Nombre d'unités de récurrence (positif). À fournir avec recurrence_unit.
+      example: 1
+      selector:
+        number:
+          min: 1
+          mode: box
+    recurrence_unit:
+      description: Unité de récurrence. À fournir avec recurrence_value.
+      selector:
+        select:
+          options:
+            - months
+            - years
+
+update:
+  name: Modifier une échéance
+  description: Patch partiel — seuls les champs fournis sont modifiés.
+  fields:
+    id:
+      description: UUID de l'échéance à modifier
+      required: true
+      selector:
+        text:
+    name:
+      selector: {text: }
+    due_date:
+      selector: {date: }
+    category:
+      selector: {text: }
+    amount:
+      selector:
+        number:
+          mode: box
+          step: 0.01
+    note:
+      selector:
+        text:
+          multiline: true
+    recurrence_value:
+      selector:
+        number:
+          min: 1
+          mode: box
+    recurrence_unit:
+      selector:
+        select:
+          options:
+            - months
+            - years
+
+delete:
+  name: Supprimer une échéance
+  description: Supprime l'échéance.
+  fields:
+    id:
+      description: UUID de l'échéance à supprimer
+      required: true
+      selector:
+        text:
+
+renew:
+  name: Renouveler une échéance
+  description: Avance la date d'échéance d'une période de récurrence. Erreur si non récurrente.
+  fields:
+    id:
+      description: UUID de l'échéance à renouveler
+      required: true
+      selector:
+        text:
+
+snooze:
+  name: Reporter une échéance
+  description: Avance la date d'échéance de N jours (par défaut 7).
+  fields:
+    id:
+      description: UUID de l'échéance à reporter
+      required: true
+      selector:
+        text:
+    days:
+      description: Nombre de jours
+      example: 7
+      default: 7
+      selector:
+        number:
+          min: 1
+          mode: box
+
+test_notification:
+  name: Tester la notification
+  description: Envoie une notification factice pour vérifier le service notify et les actions.

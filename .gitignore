@@ -1,0 +1,31 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.coverage
+htmlcov/
+.ruff_cache/
+.mypy_cache/
+
+# Virtual env
+.venv/
+venv/
+
+# Node
+node_modules/
+frontend/dist/
+
+# HA runtime (test artefacts etc.)
+.storage/
+*.log
+
+# Editor
+.vscode/
+.idea/
+.DS_Store

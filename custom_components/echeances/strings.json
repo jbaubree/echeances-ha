@@ -1,0 +1,83 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Configuration des échéances",
+        "description": "Choisis le service de notification mobile et l'heure du contrôle quotidien.",
+        "data": {
+          "notify_service": "Service de notification mobile",
+          "check_hour": "Heure du contrôle quotidien (0-23)",
+          "reminder_days": "Jours de rappel avant échéance (ex: 30, 7)"
+        }
+      }
+    },
+    "error": {
+      "invalid_hour": "L'heure doit être comprise entre 0 et 23.",
+      "empty_reminder_days": "Au moins un jour de rappel doit être défini.",
+      "invalid_notify_service": "Service de notification introuvable."
+    },
+    "abort": {
+      "single_instance_allowed": "Une seule instance de l'intégration Échéances est autorisée."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Options des échéances",
+        "data": {
+          "notify_service": "Service de notification mobile",
+          "check_hour": "Heure du contrôle quotidien (0-23)",
+          "reminder_days": "Jours de rappel avant échéance"
+        }
+      }
+    }
+  },
+  "services": {
+    "add": {
+      "name": "Ajouter une échéance",
+      "description": "Crée une nouvelle échéance.",
+      "fields": {
+        "name": {"name": "Nom", "description": "Nom de l'échéance"},
+        "due_date": {"name": "Date d'échéance", "description": "Date (YYYY-MM-DD)"},
+        "category": {"name": "Catégorie", "description": "Catégorie libre (optionnel)"},
+        "amount": {"name": "Montant", "description": "Montant en euros (optionnel)"},
+        "note": {"name": "Note", "description": "Note libre (optionnel)"},
+        "recurrence_value": {"name": "Valeur de récurrence", "description": "Nombre d'unités (optionnel, > 0)"},
+        "recurrence_unit": {"name": "Unité de récurrence", "description": "'months' ou 'years'"}
+      }
+    },
+    "update": {
+      "name": "Modifier une échéance",
+      "description": "Met à jour une échéance existante (patch partiel).",
+      "fields": {
+        "id": {"name": "ID", "description": "UUID de l'échéance à modifier"}
+      }
+    },
+    "delete": {
+      "name": "Supprimer une échéance",
+      "description": "Supprime une échéance.",
+      "fields": {
+        "id": {"name": "ID", "description": "UUID de l'échéance à supprimer"}
+      }
+    },
+    "renew": {
+      "name": "Renouveler une échéance",
+      "description": "Avance la date d'échéance d'une période de récurrence. Erreur si non récurrente.",
+      "fields": {
+        "id": {"name": "ID", "description": "UUID de l'échéance à renouveler"}
+      }
+    },
+    "snooze": {
+      "name": "Reporter une échéance",
+      "description": "Avance la date d'échéance de N jours (défaut 7).",
+      "fields": {
+        "id": {"name": "ID", "description": "UUID de l'échéance à reporter"},
+        "days": {"name": "Jours", "description": "Nombre de jours (défaut 7)"}
+      }
+    },
+    "test_notification": {
+      "name": "Tester la notification",
+      "description": "Envoie une notification factice pour vérifier le service notify et les boutons d'action."
+    }
+  }
+}

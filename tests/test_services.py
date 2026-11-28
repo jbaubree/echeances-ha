@@ -296,18 +296,25 @@ class TestSnooze:
         assert snooze_resp["echeance"]["due_date"] == "2027-06-15"
 
 
-# ---------- echeances.test_notification (Phase D stub) -----------------------
+# ---------- echeances.test_notification --------------------------------------
 
 
 class TestTestNotification:
-    async def test_returns_placeholder_response(self, hass, entry) -> None:
-        """Phase D ships a stub; real notification sending lands in Phase E."""
+    async def test_returns_sent_true_when_notify_succeeds(
+        self, hass, entry
+    ) -> None:
+        """Phase E: the service now really dispatches to notify.<configured>."""
+
+        async def _fake_notify(call) -> None:
+            return None
+
+        hass.services.async_register(
+            "notify", "mobile_app_jb_iphone", _fake_notify
+        )
+
         resp = await hass.services.async_call(
-            DOMAIN,
-            "test_notification",
-            {},
-            blocking=True,
-            return_response=True,
+            DOMAIN, "test_notification", {},
+            blocking=True, return_response=True,
         )
         assert resp == {"sent": True}
 

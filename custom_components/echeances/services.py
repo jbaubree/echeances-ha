@@ -7,6 +7,7 @@ Store then dispatches SIGNAL_DATA_CHANGED so sensors refresh.
 from __future__ import annotations
 
 import logging
+from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
 import homeassistant.helpers.config_validation as cv
@@ -20,8 +21,14 @@ from homeassistant.core import (
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 
-from .const import DOMAIN, SIGNAL_DATA_CHANGED
-from .models import Recurrence, echeance_to_dict
+from .const import (
+    CONF_NOTIFY_SERVICE,
+    DOMAIN,
+    SIGNAL_DATA_CHANGED,
+    TEST_NOTIFICATION_UUID,
+)
+from .models import Echeance, Recurrence, echeance_to_dict
+from .notifications import async_send_notification
 from .store import EcheancesStore
 
 _LOGGER = logging.getLogger(__name__)
@@ -198,9 +205,34 @@ async def _async_snooze(hass: HomeAssistant, call: ServiceCall) -> ServiceRespon
 async def _async_test_notification(
     hass: HomeAssistant, call: ServiceCall
 ) -> ServiceResponse:
-    """Phase D stub — Phase E wires in the real `notify.*` dispatch + action payload."""
-    _LOGGER.info("echeances.test_notification called (Phase D stub)")
-    return {"sent": True}
+    """Send a fake J-7 notification via the configured notify service.
+
+    Uses TEST_NOTIFICATION_UUID so the action handler recognises it and
+    short-circuits — tapping any button on this notification does nothing
+    on the backend, by design.
+    """
+    entries = hass.config_entries.async_entries(DOMAIN)
+    if not entries:
+        raise HomeAssistantError("Échéances integration not set up")
+    entry = entries[0]
+    effective = {**entry.data, **entry.options}
+    notify_service: str = effective[CONF_NOTIFY_SERVICE]
+
+    today = date.today()
+    now = datetime.now(timezone.utc)
+    fake = Echeance(
+        id=TEST_NOTIFICATION_UUID,
+        name="Test échéance",
+        category=None,
+        due_date=today + timedelta(days=7),
+        amount=42.00,
+        note=None,
+        recurrence=Recurrence(1, "years"),
+        created_at=now,
+        updated_at=now,
+    )
+    ok = await async_send_notification(hass, notify_service, fake, delta=7)
+    return {"sent": ok}
 
 
 # ---------- Registration -----------------------------------------------------
@@ -233,27 +265,27 @@ def async_register_services(hass: HomeAssistant) -> None:
 
     hass.services.async_register(
         DOMAIN, "add", handle_add,
-        schema=_ADD_SCHEMA, supports_response=SupportsResponse.ONLY,
+        schema=_ADD_SCHEMA, supports_response=SupportsResponse.OPTIONAL,
     )
     hass.services.async_register(
         DOMAIN, "update", handle_update,
-        schema=_UPDATE_SCHEMA, supports_response=SupportsResponse.ONLY,
+        schema=_UPDATE_SCHEMA, supports_response=SupportsResponse.OPTIONAL,
     )
     hass.services.async_register(
         DOMAIN, "delete", handle_delete,
-        schema=_ID_ONLY_SCHEMA, supports_response=SupportsResponse.ONLY,
+        schema=_ID_ONLY_SCHEMA, supports_response=SupportsResponse.OPTIONAL,
     )
     hass.services.async_register(
         DOMAIN, "renew", handle_renew,
-        schema=_ID_ONLY_SCHEMA, supports_response=SupportsResponse.ONLY,
+        schema=_ID_ONLY_SCHEMA, supports_response=SupportsResponse.OPTIONAL,
     )
     hass.services.async_register(
         DOMAIN, "snooze", handle_snooze,
-        schema=_SNOOZE_SCHEMA, supports_response=SupportsResponse.ONLY,
+        schema=_SNOOZE_SCHEMA, supports_response=SupportsResponse.OPTIONAL,
     )
     hass.services.async_register(
         DOMAIN, "test_notification", handle_test_notification,
-        schema=_EMPTY_SCHEMA, supports_response=SupportsResponse.ONLY,
+        schema=_EMPTY_SCHEMA, supports_response=SupportsResponse.OPTIONAL,
     )
 
 

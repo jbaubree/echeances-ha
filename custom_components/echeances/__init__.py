@@ -9,6 +9,8 @@ from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 
 from .const import DOMAIN
+from .notifications import async_register_action_listener
+from .scheduler import async_setup_scheduler
 from .services import async_register_services, async_unregister_services
 from .store import EcheancesStore
 
@@ -29,10 +31,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     async_register_services(hass)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+
+    entry.async_on_unload(async_register_action_listener(hass))
+    entry.async_on_unload(await async_setup_scheduler(hass, entry))
     entry.async_on_unload(entry.add_update_listener(_async_options_updated))
 
-    # Subsequent phases wire up: scheduler, notification action listener,
-    # websocket API, and sidebar panel.
+    # Subsequent phases wire up: websocket API and sidebar panel.
     return True
 
 

@@ -24,6 +24,11 @@ jobs:
         uses: hacs/action@main
         with:
           category: integration
+          # `brands` requires submitting an icon PR to the home-assistant/brands
+          # repo, which is a prerequisite for the default HACS store listing
+          # but not needed for custom repository installs. Skipping until we
+          # want to publish to the default store.
+          ignore: brands
 
   hassfest:
     name: Hassfest

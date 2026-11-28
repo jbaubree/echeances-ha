@@ -513,6 +513,10 @@ let EcheancesList = class EcheancesList extends i {
         this._echeances = [];
         this._loading = true;
         this._error = null;
+        // Header controls
+        this._search = "";
+        this._sort = "due_asc";
+        this._hideFarFutures = false;
         this._unsubscribe = null;
     }
     async connectedCallback() {
@@ -534,11 +538,6 @@ let EcheancesList = class EcheancesList extends i {
             this._unsubscribe = null;
         }
     }
-    updated(changed) {
-        // If hass is reassigned (e.g. HA reconnected), nothing to do — the connection
-        // underneath hass.callWS / subscribeEvents is transparent across reconnects.
-        super.updated(changed);
-    }
     async _fetch() {
         try {
             this._echeances = await listEcheances(this.hass);
@@ -549,6 +548,70 @@ let EcheancesList = class EcheancesList extends i {
             this._loading = false;
             this._error = String(err);
         }
+    }
+    _applyFilters(items) {
+        let filtered = items;
+        const q = this._search.trim().toLowerCase();
+        if (q) {
+            filtered = filtered.filter((e) => e.name.toLowerCase().includes(q) ||
+                (e.category?.toLowerCase().includes(q) ?? false));
+        }
+        if (this._hideFarFutures) {
+            filtered = filtered.filter((e) => daysUntil(e.due_date) <= 30);
+        }
+        return filtered;
+    }
+    _sortItems(items) {
+        // Copy so the state array stays untouched.
+        const copy = [...items];
+        switch (this._sort) {
+            case "due_desc":
+                copy.sort((a, b) => b.due_date.localeCompare(a.due_date));
+                break;
+            case "name":
+                copy.sort((a, b) => a.name.localeCompare(b.name, "fr"));
+                break;
+            case "amount_desc":
+                copy.sort((a, b) => (b.amount ?? 0) - (a.amount ?? 0));
+                break;
+            case "due_asc":
+            default:
+                copy.sort((a, b) => a.due_date.localeCompare(b.due_date));
+        }
+        return copy;
+    }
+    _renderControls() {
+        return b `
+      <div class="controls">
+        <input
+          type="search"
+          placeholder="Rechercher par nom ou catégorie…"
+          .value=${this._search}
+          @input=${(e) => (this._search = e.target.value)}
+          aria-label="Rechercher une échéance"
+        />
+        <select
+          .value=${this._sort}
+          @change=${(e) => {
+            this._sort = e.target.value;
+        }}
+          aria-label="Trier par"
+        >
+          <option value="due_asc">Date ↑ (proche en 1er)</option>
+          <option value="due_desc">Date ↓</option>
+          <option value="name">Nom (A-Z)</option>
+          <option value="amount_desc">Montant ↓</option>
+        </select>
+        <label class="filter-toggle">
+          <input
+            type="checkbox"
+            .checked=${this._hideFarFutures}
+            @change=${(e) => (this._hideFarFutures = e.target.checked)}
+          />
+          Masquer les échéances à plus de 30 jours
+        </label>
+      </div>
+    `;
     }
     render() {
         if (this._loading) {
@@ -562,22 +625,84 @@ let EcheancesList = class EcheancesList extends i {
         <div class="empty">
           <div class="empty-title">Aucune échéance pour l'instant</div>
           <div class="empty-sub">
-            Ajoute une échéance via le bouton + (bientôt) ou le service
-            <code>echeances.add</code> dans les outils de développement.
+            Ajoute ta première échéance avec le bouton + en bas à droite.
           </div>
         </div>
       `;
         }
+        const visible = this._sortItems(this._applyFilters(this._echeances));
+        const total = this._echeances.length;
+        const filtered = visible.length;
+        const hasFilter = this._search.trim() !== "" || this._hideFarFutures;
         return b `
-      <div class="items">
-        ${this._echeances.map((e) => b `<echeance-row .echeance=${e}></echeance-row>`)}
-      </div>
+      ${this._renderControls()}
+      ${hasFilter
+            ? b `<div class="meta-count">
+            ${filtered} sur ${total} échéance${total > 1 ? "s" : ""}
+          </div>`
+            : ""}
+      ${visible.length === 0
+            ? b `
+            <div class="no-results">
+              <div class="no-results-title">Aucun résultat</div>
+              <div class="no-results-sub">
+                Essaie une autre recherche ou décoche le filtre.
+              </div>
+            </div>
+          `
+            : b `
+            <div class="items">
+              ${visible.map((e) => b `<echeance-row .echeance=${e}></echeance-row>`)}
+            </div>
+          `}
     `;
     }
 };
 EcheancesList.styles = i$3 `
     :host {
       display: block;
+    }
+    .controls {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 10px;
+      margin-bottom: 16px;
+      align-items: center;
+    }
+    .controls input[type="search"],
+    .controls select {
+      font: inherit;
+      padding: 8px 10px;
+      border-radius: 6px;
+      border: 1px solid var(--divider-color, rgba(0, 0, 0, 0.2));
+      background: var(--card-background-color, #fff);
+      color: var(--primary-text-color, #000);
+      box-sizing: border-box;
+    }
+    .controls input[type="search"]:focus,
+    .controls select:focus {
+      outline: none;
+      border-color: var(--primary-color, #03a9f4);
+      box-shadow: 0 0 0 2px rgba(var(--rgb-primary-color, 3, 169, 244), 0.15);
+    }
+    .filter-toggle {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 13px;
+      color: var(--secondary-text-color, #727272);
+      cursor: pointer;
+      grid-column: 1 / -1;
+      user-select: none;
+    }
+    .filter-toggle input[type="checkbox"] {
+      margin: 0;
+      accent-color: var(--primary-color, #03a9f4);
+    }
+    .meta-count {
+      font-size: 12px;
+      color: var(--secondary-text-color, #727272);
+      margin-bottom: 8px;
     }
     .items {
       display: flex;
@@ -586,20 +711,23 @@ EcheancesList.styles = i$3 `
     }
     .empty,
     .loading,
-    .error {
+    .error,
+    .no-results {
       padding: 32px 16px;
       text-align: center;
       border-radius: var(--ha-card-border-radius, 12px);
       background: var(--card-background-color, #fff);
       border: 1px dashed var(--divider-color, rgba(0, 0, 0, 0.12));
     }
-    .empty-title {
+    .empty-title,
+    .no-results-title {
       font-size: 16px;
       font-weight: 500;
       color: var(--primary-text-color, #000);
       margin-bottom: 4px;
     }
-    .empty-sub {
+    .empty-sub,
+    .no-results-sub {
       font-size: 13px;
       color: var(--secondary-text-color, #727272);
     }
@@ -620,6 +748,15 @@ __decorate([
 __decorate([
     r()
 ], EcheancesList.prototype, "_error", void 0);
+__decorate([
+    r()
+], EcheancesList.prototype, "_search", void 0);
+__decorate([
+    r()
+], EcheancesList.prototype, "_sort", void 0);
+__decorate([
+    r()
+], EcheancesList.prototype, "_hideFarFutures", void 0);
 EcheancesList = __decorate([
     t("echeances-list")
 ], EcheancesList);
@@ -1308,6 +1445,38 @@ let EcheancesPanel = class EcheancesPanel extends i {
         this._pendingDelete = null;
         // Toast-style banner for action errors
         this._toast = null;
+    }
+    firstUpdated() {
+        // Deep link: if the panel is opened with ?id=<uuid> (from an actionable
+        // notification's "Ouvrir" button), auto-open the edit dialog for that
+        // échéance. Clean the URL afterwards so a refresh doesn't re-open it.
+        const params = new URLSearchParams(window.location.search);
+        const id = params.get("id");
+        if (id) {
+            void this._openFromDeepLink(id);
+        }
+    }
+    async _openFromDeepLink(id) {
+        try {
+            const items = await listEcheances(this.hass);
+            const found = items.find((e) => e.id === id);
+            if (found) {
+                this._dialogMode = "edit";
+                this._dialogEcheance = found;
+                this._dialogOpen = true;
+            }
+            else {
+                this._showError(`Échéance introuvable : ${id}`);
+            }
+        }
+        catch (err) {
+            this._showError(`Impossible d'ouvrir l'échéance : ${err}`);
+        }
+        finally {
+            // Strip ?id from the URL without triggering navigation.
+            const clean = window.location.pathname;
+            window.history.replaceState(null, "", clean);
+        }
     }
     _openCreate() {
         this._dialogMode = "create";

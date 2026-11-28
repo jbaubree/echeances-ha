@@ -11,6 +11,7 @@ import { customElement, property, state } from "lit/decorators.js";
 import type { Echeance, HomeAssistant } from "./types";
 import {
   deleteEcheance,
+  listEcheances,
   renewEcheance,
   snoozeEcheance,
 } from "./utils/ws-client";
@@ -36,6 +37,37 @@ export class EcheancesPanel extends LitElement {
 
   // Toast-style banner for action errors
   @state() private _toast: { message: string; kind: "error" } | null = null;
+
+  firstUpdated(): void {
+    // Deep link: if the panel is opened with ?id=<uuid> (from an actionable
+    // notification's "Ouvrir" button), auto-open the edit dialog for that
+    // échéance. Clean the URL afterwards so a refresh doesn't re-open it.
+    const params = new URLSearchParams(window.location.search);
+    const id = params.get("id");
+    if (id) {
+      void this._openFromDeepLink(id);
+    }
+  }
+
+  private async _openFromDeepLink(id: string): Promise<void> {
+    try {
+      const items = await listEcheances(this.hass);
+      const found = items.find((e) => e.id === id);
+      if (found) {
+        this._dialogMode = "edit";
+        this._dialogEcheance = found;
+        this._dialogOpen = true;
+      } else {
+        this._showError(`Échéance introuvable : ${id}`);
+      }
+    } catch (err) {
+      this._showError(`Impossible d'ouvrir l'échéance : ${err}`);
+    } finally {
+      // Strip ?id from the URL without triggering navigation.
+      const clean = window.location.pathname;
+      window.history.replaceState(null, "", clean);
+    }
+  }
 
   private _openCreate(): void {
     this._dialogMode = "create";
